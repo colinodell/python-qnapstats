@@ -179,6 +179,10 @@ class QNAPStats:
             if len(folder_elements) > 0:
                 volumes[key]["folders"] = []
                 for folder in folder_elements:
+                    # Volumes can contain empty folder elements
+                    if folder is None:
+                        continue
+
                     try:
                         sharename = folder["sharename"]
                         used_size = int(folder["used_size"])
