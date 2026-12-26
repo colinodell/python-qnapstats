@@ -182,6 +182,50 @@ with patch.object(qnap, "_get_url", return_value=None) as get_url:
     assert get_url.call_args_list == [primary_call, fallback_call]
 
 
+# Empty folder elements must be skipped without printing anything.
+qnap = qnapstats.QNAPStats("localhost", 8080, "admin", "correcthorsebatterystaple")
+volumes_xml = """<QDocRoot>
+<volumeList>
+<volume><volumeValue>1</volumeValue><volumeLabel>DataVol1</volumeLabel></volume>
+<volume><volumeValue>2</volumeValue><volumeLabel>DataVol2</volumeLabel></volume>
+</volumeList>
+<volumeUseList>
+<volumeUse><volumeValue>1</volumeValue><total_size>1000</total_size><free_size>400</free_size>
+<folder_element/>
+<folder_element><sharename>Public</sharename><used_size>600</used_size></folder_element>
+</volumeUse>
+<volumeUse><volumeValue>2</volumeValue><total_size>2000</total_size><free_size>2000</free_size>
+<folder_element/>
+</volumeUse>
+</volumeUseList>
+</QDocRoot>"""
+with responses.RequestsMock() as rsps, patch("builtins.print") as mock_print:
+    add_mock_responses(rsps, 'TS-110-4.2.4')
+    rsps.remove(responses.GET, 'http://localhost:8080/cgi-bin/disk/qsmart.cgi?func=all_hd_data&sid=12345')
+    rsps.add(responses.GET,
+             'http://localhost:8080/cgi-bin/management/chartReq.cgi',
+             body=volumes_xml,
+             status=200,
+             content_type='text/xml')
+    assert qnap.get_volumes() == {
+        "DataVol1": {
+            "id": "1",
+            "label": "DataVol1",
+            "free_size": 400,
+            "total_size": 1000,
+            "folders": [{"sharename": "Public", "used_size": 600}],
+        },
+        "DataVol2": {
+            "id": "2",
+            "label": "DataVol2",
+            "free_size": 2000,
+            "total_size": 2000,
+            "folders": [],
+        },
+    }
+    mock_print.assert_not_called()
+
+
 for model_directory in models:
     qnap = qnapstats.QNAPStats("localhost", 8080, "admin", "correcthorsebatterystaple")
     with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
